@@ -294,7 +294,10 @@ func (o *smtpObserver) server(p []byte) {
 		}
 		if !o.greeted {
 			o.greeted = true
-			continue
+			// Postfix postscreen sends no banner to a client that talked first; a 250 is never a greeting, so it answers the queued command.
+			if len(o.commands) == 0 || !strings.HasPrefix(line, "250") {
+				continue
+			}
 		}
 		if len(o.commands) == 0 {
 			continue

@@ -112,3 +112,16 @@ func TestSMTPObserverRefusedSTARTTLSReplaysHeldBytes(t *testing.T) {
 		t.Fatalf("handshake after refusal: state = %q", got)
 	}
 }
+
+func TestSMTPObserverPregreetWithoutBannerStaysAligned(t *testing.T) {
+	o := &smtpObserver{method: MethodJA4}
+	o.server([]byte("220-mx.example ESMTP\r\n"))
+	o.client([]byte("EHLO sender.example\r\n"))
+	// No final greeting line: the server answers the early EHLO directly.
+	o.server([]byte("250-mx.example\r\n250 STARTTLS\r\n"))
+	o.client(append([]byte("STARTTLS\r\n"), captureClientHello(t)...))
+	o.server([]byte("220 2.0.0 Ready to start TLS\r\n"))
+	if got := o.state(); got != "fingerprinted" {
+		t.Fatalf("state = %q", got)
+	}
+}
