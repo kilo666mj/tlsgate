@@ -71,3 +71,44 @@ func TestClientHelloFromBytesReassemblesRecords(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+func TestSMTPObserverFingerprintsPipelinedClientHello(t *testing.T) {
+	hello := captureClientHello(t)
+	for name, send := range map[string]func(o *smtpObserver){
+		"same segment":    func(o *smtpObserver) { o.client(append([]byte("STARTTLS\r\n"), hello...)) },
+		"separate writes": func(o *smtpObserver) { o.client([]byte("STARTTLS\r\n")); o.client(hello[:7]); o.client(hello[7:]) },
+	} {
+		o := &smtpObserver{method: MethodJA4}
+		o.server([]byte("220 mx.example\r\n"))
+		send(o)
+		if o.fingerprinted {
+			t.Fatalf("%s: fingerprinted before STARTTLS was accepted", name)
+		}
+		o.server([]byte("220 2.0.0 Ready\r\n"))
+		if got := o.state(); got != "fingerprinted" {
+			t.Fatalf("%s: state = %q", name, got)
+		}
+	}
+}
+
+func TestSMTPObserverRefusedSTARTTLSReplaysHeldBytes(t *testing.T) {
+	o := &smtpObserver{method: MethodJA4}
+	o.server([]byte("220 mx.example\r\n"))
+	o.client([]byte("STARTTLS\r\nNOOP\r\nSTARTTLS\r\n"))
+	o.server([]byte("454 TLS unavailable\r\n250 OK\r\n220 Ready\r\n"))
+	o.client(captureClientHello(t))
+	if got := o.state(); got != "fingerprinted" {
+		t.Fatalf("state = %q", got)
+	}
+	if got := o.behaviorSnapshot().VerbShape; got != "STARTTLS>NOOP>STARTTLS" {
+		t.Fatalf("verb shape = %q", got)
+	}
+
+	o = &smtpObserver{method: MethodJA4}
+	o.server([]byte("220 mx.example\r\n"))
+	o.client(append([]byte("STARTTLS\r\n"), captureClientHello(t)...))
+	o.server([]byte("454 TLS unavailable\r\n"))
+	if got := o.state(); got != "premature_tls" {
+		t.Fatalf("handshake after refusal: state = %q", got)
+	}
+}
