@@ -180,7 +180,8 @@ carry multiple messages. Plaintext messages before a later STARTTLS transition
 are not attributed to that TLS fingerprint.
 
 The SMTP observer understands multiline replies, PIPELINING, DATA dot bodies,
-BDAT byte counts up to 2 GiB, and fragmented TLS records. It falls back to
+BDAT byte counts up to 2 GiB, fragmented TLS records, and a ClientHello sent
+before the server's STARTTLS reply. It falls back to
 transparent forwarding when it sees malformed or larger BDAT framing,
 oversized command state, or malformed TLS. Telemetry uses a bounded
 queue; a full or failed collector path can lose observations but cannot stop

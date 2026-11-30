@@ -161,6 +161,7 @@ type smtpObserver struct {
 	commands                                  []string
 	inData, disabled, tlsArmed, fingerprinted bool
 	refused, premature                        bool
+	starttlsPending                           bool
 	greeted                                   bool
 	tlsBytes                                  []byte
 	bdatRemaining                             int
@@ -183,6 +184,19 @@ func (o *smtpObserver) client(p []byte) {
 	}
 	if o.tlsArmed {
 		o.observeTLS(p)
+		return
+	}
+	o.clientPlain(p)
+}
+
+func (o *smtpObserver) clientPlain(p []byte) {
+	// Clients that pipeline the ClientHello behind STARTTLS: hold the bytes until the reply decides what they are.
+	if o.starttlsPending {
+		if len(o.tlsBytes)+len(p) > maxClientHello {
+			o.disabled = true
+			return
+		}
+		o.tlsBytes = append(o.tlsBytes, p...)
 		return
 	}
 	if len(o.clientLines) == 0 && !o.inData && o.bdatRemaining == 0 && len(p) > 0 && p[0] == recordTypeHandshake {
@@ -244,6 +258,12 @@ func (o *smtpObserver) client(p []byte) {
 			}
 			o.bdatRemaining = int(size)
 		}
+		if verb == "STARTTLS" {
+			rest := o.clientLines
+			o.clientLines, o.starttlsPending = nil, true
+			o.clientPlain(rest)
+			return
+		}
 	}
 }
 
@@ -296,12 +316,22 @@ func (o *smtpObserver) server(p []byte) {
 				o.clientLines = nil
 				o.serverLines = nil
 				o.commands = nil
+				if len(o.tlsBytes) > 0 {
+					o.observeTLS(nil)
+				}
 				return
 			}
 			e.State = "refused"
 			o.refused = true
 			o.behavior.starttlsOutcome = "refused"
 			o.events.emit(e)
+			// Refused: whatever followed STARTTLS is plaintext after all.
+			held := o.tlsBytes
+			o.tlsBytes, o.starttlsPending = nil, false
+			o.clientPlain(held)
+			if o.disabled {
+				return
+			}
 		}
 	}
 }
@@ -358,7 +388,7 @@ func (o *smtpObserver) state() string {
 	if o.refused {
 		return "starttls_refused"
 	}
-	if !o.greeted || len(o.clientLines) != 0 || len(o.serverLines) != 0 {
+	if !o.greeted || len(o.clientLines) != 0 || len(o.serverLines) != 0 || len(o.tlsBytes) != 0 {
 		return "observer_incomplete"
 	}
 	return "no_observed_upgrade"
