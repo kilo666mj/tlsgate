@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/containrrr/shoutrrr v0.8.0
-	go.michaelspost.com/gatekit v0.7.4
+	go.michaelspost.com/gatekit v0.7.5
 	modernc.org/sqlite v1.64.0
 )
 
