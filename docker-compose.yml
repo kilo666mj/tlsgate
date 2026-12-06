@@ -18,7 +18,7 @@
 services:
   tlsgate:
     # Pin to a digest in production, e.g. ghcr.io/kilo666mj/tlsgate@sha256:...
-    image: ghcr.io/kilo666mj/tlsgate:latest@sha256:080ee8d9b926f1e89fac100a75b250502f192873da29a98090a06c0cc4d608a6
+    image: ghcr.io/kilo666mj/tlsgate:latest@sha256:e37eb1a1024036e71d938cca3c0d5e345a4c189aa52a30ed62f36ea034edef86
     restart: unless-stopped
     network_mode: host
     command:
